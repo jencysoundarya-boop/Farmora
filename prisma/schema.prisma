@@ -2,10 +2,10 @@ generator client {
   provider = "prisma-client-js"
 }
 
-// Local development uses SQLite for zero-config execution.
-// For PostgreSQL production, set provider = "postgresql" and DATABASE_URL in .env.
+// PostgreSQL datasource for Render production and local/cloud PostgreSQL development.
+// DATABASE_URL must be provided via environment variables.
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
