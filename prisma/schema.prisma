@@ -1,0 +1,456 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Local development uses SQLite for zero-config execution.
+// For PostgreSQL production, set provider = "postgresql" and DATABASE_URL in .env.
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String   @id @default(cuid())
+  name              String
+  email             String   @unique
+  phone             String?
+  passwordHash      String
+  role              String   @default("CUSTOMER") // CUSTOMER | BUSINESS_BUYER | FARMER | ADMIN
+  status            String   @default("ACTIVE")   // ACTIVE | PENDING | SUSPENDED
+  preferredLanguage String   @default("en")       // en | ta
+  avatarUrl         String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  customerProfile      CustomerProfile?
+  farmerProfile        FarmerProfile?
+  businessBuyerProfile BusinessBuyerProfile?
+  addresses            Address[]
+  orders               Order[]
+  reviews              Review[]
+  wishlists            Wishlist[]
+  notifications        Notification[]
+  auditLogs            AuditLog[]
+}
+
+model CustomerProfile {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  preferredDistrict String   @default("Coimbatore")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model FarmerProfile {
+  id                 String    @id @default(cuid())
+  userId             String    @unique
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  farmName           String
+  description        String?
+  location           String
+  district           String
+  state              String    @default("Tamil Nadu")
+  latitude           Float     @default(11.0168)
+  longitude          Float     @default(76.9558)
+  farmingMethod      String    @default("Organic & Sustainable")
+  verificationStatus String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  verificationDocUrl String?
+  verifiedAt         DateTime?
+  rating             Float     @default(4.8)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  products   Product[]
+  orderItems OrderItem[]
+  harvestPlans HarvestPlan[]
+  buyerOffers  BuyerOffer[]
+  expenses     FarmerExpense[]
+  logistics    LogisticsBooking[]
+
+  @@index([district])
+  @@index([verificationStatus])
+}
+
+model BusinessBuyerProfile {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  businessName String
+  businessType String   @default("Pazhamudhir Nilayam")
+  gstNumber    String?
+  city         String   @default("Coimbatore")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Address {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label     String   @default("Home")
+  fullName  String
+  phone     String
+  line1     String
+  line2     String?
+  city      String
+  district  String
+  state     String   @default("Tamil Nadu")
+  pincode   String
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders Order[]
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  iconName    String   @default("Sprout")
+  imageUrl    String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  products     Product[]
+  marketPrices MarketPrice[]
+}
+
+model Product {
+  id                String   @id @default(cuid())
+  farmerId          String
+  farmer            FarmerProfile @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  categoryId        String
+  category          Category @relation(fields: [categoryId], references: [id])
+  name              String
+  slug              String   @unique
+  description       String
+  unit              String   @default("1 kg")
+  price             Float
+  compareAtPrice    Float?
+  bulkPrice         Float?
+  bulkMinQty        Int      @default(10)
+  stockQty          Int      @default(0)
+  lowStockThreshold Int      @default(10)
+  imagesJson        String   @default("[]")
+  isOrganic         Boolean  @default(false)
+  isFeatured        Boolean  @default(false)
+  isTrending        Boolean  @default(false)
+  isBestSeller      Boolean  @default(false)
+  status            String   @default("PENDING_APPROVAL") // PENDING_APPROVAL | ACTIVE | PAUSED | REJECTED
+  originLocation    String?
+  harvestDate       String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  orderItems OrderItem[]
+  reviews    Review[]
+  wishlists  Wishlist[]
+  harvestPlans HarvestPlan[]
+  buyerOffers  BuyerOffer[]
+  expenses     FarmerExpense[]
+
+  @@index([categoryId])
+  @@index([farmerId])
+  @@index([status])
+}
+
+model Market {
+  id         String   @id @default(cuid())
+  name       String
+  district   String
+  state      String   @default("Tamil Nadu")
+  latitude   Float
+  longitude  Float
+  dataSource String   @default("AGMARKNET / State Mandi Feed")
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  marketPrices MarketPrice[]
+
+  @@index([district])
+}
+
+model MarketPrice {
+  id               String   @id @default(cuid())
+  marketId         String
+  market           Market   @relation(fields: [marketId], references: [id], onDelete: Cascade)
+  categoryId       String?
+  category         Category? @relation(fields: [categoryId], references: [id])
+  productName      String
+  unit             String   @default("1 kg")
+  minPrice         Float
+  avgPrice         Float
+  maxPrice         Float
+  sourceLabel      String   @default("State Mandi Reference (Dev Seed)")
+  isVerifiedSource Boolean  @default(false)
+  recordedAt       DateTime @default(now())
+
+  @@index([productName])
+  @@index([marketId, recordedAt])
+}
+
+model Order {
+  id                String   @id @default(cuid())
+  orderNumber       String   @unique
+  buyerId           String
+  buyer             User     @relation(fields: [buyerId], references: [id])
+  buyerType         String   @default("CUSTOMER") // CUSTOMER | BUSINESS_BUYER
+  addressId         String?
+  address           Address? @relation(fields: [addressId], references: [id])
+  deliverySlot      String   @default("Morning (6 AM - 9 AM)")
+  subtotal          Float
+  deliveryFee       Float    @default(0)
+  discount          Float    @default(0)
+  total             Float
+  paymentMethod     String   @default("UPI")
+  paymentStatus     String   @default("PENDING") // PENDING | PAID | FAILED | REFUNDED
+  fulfillmentStatus String   @default("PLACED")  // PLACED | ACCEPTED | PROCESSING | READY_FOR_DISPATCH | OUT_FOR_DELIVERY | DELIVERED | CANCELLED
+  notes             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  items    OrderItem[]
+  payment  Payment?
+  delivery Delivery?
+
+  @@index([buyerId])
+  @@index([fulfillmentStatus])
+}
+
+model OrderItem {
+  id                  String        @id @default(cuid())
+  orderId             String
+  order               Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId           String
+  product             Product       @relation(fields: [productId], references: [id])
+  farmerId            String
+  farmer              FarmerProfile @relation(fields: [farmerId], references: [id])
+  productNameSnapshot String
+  unitSnapshot        String
+  unitPriceSnapshot   Float
+  quantity            Int
+  lineTotal           Float
+
+  @@index([orderId])
+  @@index([farmerId])
+}
+
+model Payment {
+  id             String    @id @default(cuid())
+  orderId        String    @unique
+  order          Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider       String    @default("FARMORA_PAY_SANDBOX")
+  transactionRef String    @unique
+  amount         Float
+  status         String    @default("PENDING") // PENDING | PAID | FAILED | REFUNDED
+  paidAt         DateTime?
+  createdAt      DateTime  @default(now())
+}
+
+model Delivery {
+  id            String    @id @default(cuid())
+  orderId       String    @unique
+  order         Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  deliveryType  String    @default("FARMORA_EXPRESS")
+  scheduledDate String
+  trackingNotes String?
+  dispatchedAt  DateTime?
+  deliveredAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating    Int
+  comment   String
+  createdAt DateTime @default(now())
+
+  @@index([productId])
+}
+
+model Wishlist {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String   @default("INFO") // ORDER | STOCK | MARKET | SYSTEM
+  isRead    Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String
+  actor       User     @relation(fields: [actorId], references: [id])
+  action      String
+  entityType  String
+  entityId    String
+  detailsJson String   @default("{}")
+  createdAt   DateTime @default(now())
+
+  @@index([entityType, entityId])
+}
+
+model PlatformSetting {
+  key       String   @id
+  valueJson String
+  updatedAt DateTime @updatedAt
+}
+
+model HarvestPlan {
+  id                     String        @id @default(cuid())
+  farmerId               String
+  farmer                 FarmerProfile @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  productId              String?
+  product                Product?      @relation(fields: [productId], references: [id])
+  productName            String
+  cropVariety            String?
+  expectedDate           DateTime
+  expectedQty            Int
+  actualHarvestedQty     Int?
+  preOrderDeadline       DateTime?
+  unit                   String        @default("kg")
+  location               String
+  indicativePrice        Float
+  notes                  String?
+  imageUrl               String?
+  status                 String        @default("PLANNED") // PLANNED | GROWING | APPROACHING_HARVEST | READY_FOR_HARVEST | HARVESTED | DELAYED | CANCELLED
+  isPublished            Boolean       @default(true)
+  transferredToInventory Boolean       @default(false)
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+
+  interests BuyerInterest[]
+
+  @@index([farmerId, expectedDate])
+  @@index([status])
+}
+
+model BuyerInterest {
+  id            String      @id @default(cuid())
+  harvestPlanId String
+  harvestPlan   HarvestPlan @relation(fields: [harvestPlanId], references: [id], onDelete: Cascade)
+  buyerId       String
+  buyerName     String
+  requestedQty  Int
+  message       String?
+  isPreOrder    Boolean     @default(false)
+  status        String      @default("PENDING") // PENDING | ACKNOWLEDGED | CONVERTED
+  createdAt     DateTime    @default(now())
+
+  @@index([harvestPlanId])
+  @@index([buyerId])
+}
+
+model BuyerOffer {
+  id                   String        @id @default(cuid())
+  offerNumber          String        @unique
+  farmerId             String
+  farmer               FarmerProfile @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  buyerId              String
+  buyerName            String
+  productId            String?
+  product              Product?      @relation(fields: [productId], references: [id])
+  productName          String
+  unit                 String        @default("kg")
+  requestedQty         Int
+  offeredPricePerUnit  Float
+  totalValue           Float
+  requiredDeliveryDate DateTime
+  deliveryLocation     String
+  expiresAt            DateTime
+  status               String        @default("NEW") // NEW | COUNTERED_BY_FARMER | COUNTERED_BY_BUYER | ACCEPTED | REJECTED | EXPIRED | CONVERTED
+  convertedOrderId     String?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  messages OfferMessage[]
+
+  @@index([farmerId, status])
+  @@index([buyerId])
+}
+
+model OfferMessage {
+  id                   String     @id @default(cuid())
+  offerId              String
+  offer                BuyerOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  senderId             String
+  senderName           String
+  senderRole           String     // FARMER | BUSINESS_BUYER
+  message              String
+  proposedPrice        Float?
+  proposedQty          Int?
+  proposedDeliveryDate DateTime?
+  createdAt            DateTime   @default(now())
+
+  @@index([offerId])
+}
+
+model FarmerExpense {
+  id          String        @id @default(cuid())
+  farmerId    String
+  farmer      FarmerProfile @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  productId   String?
+  product     Product?      @relation(fields: [productId], references: [id])
+  category    String        // SEEDS | FERTILIZERS | PESTICIDES | LABOUR | IRRIGATION | ELECTRICITY | EQUIPMENT | PACKAGING | TRANSPORTATION | STORAGE | OTHER
+  amount      Float
+  expenseDate DateTime      @default(now())
+  receiptUrl  String?
+  notes       String?
+  createdAt   DateTime      @default(now())
+
+  @@index([farmerId, expenseDate])
+  @@index([category])
+}
+
+model LogisticsBooking {
+  id                  String        @id @default(cuid())
+  bookingNumber       String        @unique
+  farmerId            String
+  farmer              FarmerProfile @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  orderId             String?
+  pickupLocation      String
+  deliveryLocation    String
+  productSummary      String
+  quantity            Int
+  weightKg            Float
+  packagingType       String        @default("Ventilated Crates")
+  pickupDate          DateTime
+  preferredTime       String        @default("Morning (5 AM - 8 AM)")
+  vehicleType         String        @default("MINI_GOODS") // TWO_WHEELER | THREE_WHEELER | MINI_GOODS | LARGE_GOODS | REFRIGERATED
+  estimatedDistanceKm Float         @default(18)
+  estimatedCost       Float
+  providerName        String        @default("FARMORA Local Fleet (Estimated)")
+  specialInstructions String?
+  status              String        @default("BOOKING_REQUESTED") // BOOKING_REQUESTED | CONFIRMED | VEHICLE_ASSIGNED | PICKUP_COMPLETED | IN_TRANSIT | DELIVERED | CANCELLED
+  receiverName        String?
+  deliveredAt         DateTime?
+  deliveryNotes       String?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  @@index([farmerId, status])
+}
